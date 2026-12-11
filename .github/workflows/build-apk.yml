@@ -50,6 +50,41 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Aplicar ícone personalizado (sem fundo) e splash
+        run: |
+          if ! command -v convert >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y imagemagick
+          fi
+          SRC_ICON="public/app-icon.png"
+          RES_DIR="android/app/src/main/res"
+
+          # Remover XMLs de adaptive-icon para manter o ícone transparente (sem fundo branco)
+          rm -f "$RES_DIR/mipmap-anydpi-v26/ic_launcher.xml" \
+                "$RES_DIR/mipmap-anydpi-v26/ic_launcher_round.xml" \
+                "$RES_DIR/drawable-v24/ic_launcher_foreground.xml"
+
+          # Recortar sobra transparente mantendo 6% de respiro e fundo 100% transparente
+          convert "$SRC_ICON" -trim +repage -background none -gravity center -resize 460x460 -extent 512x512 /tmp/icon-trimmed.png
+
+          for spec in "mdpi:48:108" "hdpi:72:162" "xhdpi:96:216" "xxhdpi:144:324" "xxxhdpi:192:432"; do
+            dens=$(printf '%s' "$spec" | cut -d: -f1)
+            sz=$(printf '%s' "$spec" | cut -d: -f2)
+            fg=$(printf '%s' "$spec" | cut -d: -f3)
+            convert /tmp/icon-trimmed.png -background none -resize "${sz}x${sz}" "$RES_DIR/mipmap-${dens}/ic_launcher.png"
+            cp "$RES_DIR/mipmap-${dens}/ic_launcher.png" "$RES_DIR/mipmap-${dens}/ic_launcher_round.png"
+            convert /tmp/icon-trimmed.png -background none -resize "${fg}x${fg}" "$RES_DIR/mipmap-${dens}/ic_launcher_foreground.png"
+          done
+
+          # Substituir splash padrão do Capacitor pelo ícone do app
+          find "$RES_DIR" -name "splash.png" | while read -r splash_file; do
+            dims=$(identify -format "%wx%h" "$splash_file")
+            w=${dims%x*}
+            h=${dims#*x}
+            min_dim=$(( w < h ? w : h ))
+            icon_sz=$(( min_dim / 3 ))
+            convert -size "${w}x${h}" "xc:#f8fafc" \( /tmp/icon-trimmed.png -resize "${icon_sz}x${icon_sz}" \) -gravity center -composite "$splash_file"
+          done
+
       - name: Configurar permissões, espelho Maven e Gradle
         run: |
           node -e '
