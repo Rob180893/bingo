@@ -1,0 +1,6 @@
+{
+  "name": "Bingo QR — Campanhas & Bipagem",
+  "description": "Aplicativo mobile-first para gestão de campanhas de bingo, geração de cartelas em PDF com QR Code, bipagem pela câmera do celular embutida em maços e sorteio ao vivo.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
