@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ComponentType } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import {
   ArrowLeft,
-  Camera,
   Dices,
   History,
   Home,
@@ -13,6 +12,7 @@ import {
   Trophy,
   X,
 } from 'lucide-react';
+import { HandPenIcon } from './components/HandPenIcon';
 import type {
   AbaCampanha,
   BingoSorteio,
@@ -758,10 +758,14 @@ export default function App() {
         { id: 'historico', label: 'Histórico' },
       ];
 
-  const mobileTabs: Array<{ id: AbaCampanha; label: string; icon: typeof Home }> = isManual
+  const mobileTabs: Array<{
+    id: AbaCampanha;
+    label: string;
+    icon: ComponentType<{ className?: string; strokeWidth?: number | string }>;
+  }> = isManual
     ? [
         { id: 'hub', label: 'Início', icon: Home },
-        { id: 'registrar', label: 'Cartelas', icon: Camera },
+        { id: 'registrar', label: 'Cartelas', icon: HandPenIcon },
         { id: 'sorteio', label: 'Sorteio', icon: Trophy },
         { id: 'sorteador', label: 'Sortear', icon: Dices },
         { id: 'historico', label: 'Histórico', icon: History },
@@ -832,12 +836,12 @@ export default function App() {
                     : 'bg-blue-700 hover:bg-blue-800 text-white'
                 }`}
               >
-                {isManual ? <Camera className="h-4 w-4" /> : <QrCode className="h-4 w-4" />}
-                <span>{isManual ? 'Ler Cartelas' : 'Bipar QR'}</span>
+                {isManual ? <HandPenIcon className="h-4 w-4" /> : <QrCode className="h-4 w-4" />}
+                <span>{isManual ? 'Digitar Cartelas' : 'Bipar QR'}</span>
               </button>
             ) : (
               <span className="text-xs font-medium text-slate-500 whitespace-nowrap shrink-0">
-                Câmera QR &amp; à Mão
+                QR Code &amp; à Mão
               </span>
             )}
           </div>

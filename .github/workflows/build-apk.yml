@@ -75,6 +75,19 @@ jobs:
             }
             fs.writeFileSync(manifestFile, xml, "utf8");
 
+            // 1b. Barra de status clara e legível acima do cabeçalho do app
+            const stylesFile = "android/app/src/main/res/values/styles.xml";
+            if (fs.existsSync(stylesFile)) {
+              let stylesXml = fs.readFileSync(stylesFile, "utf8");
+              if (!stylesXml.includes("windowLightStatusBar")) {
+                stylesXml = stylesXml.replace(
+                  /<style name="AppTheme\.NoActionBar"[^>]*>/,
+                  (m) => `${m}\n        <item name="android:statusBarColor">#FFFFFF</item>\n        <item name="android:windowLightStatusBar">true</item>`
+                );
+                fs.writeFileSync(stylesFile, stylesXml, "utf8");
+              }
+            }
+
             // 2. Redirecionar mavenCentral() para espelho estável do Google Cloud Storage
             function walk(dir) {
               if (!fs.existsSync(dir)) return;

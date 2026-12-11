@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Camera, FolderOpen, Plus, QrCode, Trash2, Upload } from 'lucide-react';
+import { FolderOpen, Plus, QrCode, Trash2, Upload } from 'lucide-react';
+import { HandPenIcon } from './HandPenIcon';
 import type { Campanha, TipoCampanha } from '../types/bingo';
 import { MAX_BOLAS, MIN_BOLAS } from '../lib/bingoLogic';
 
@@ -64,7 +65,7 @@ export function CampanhasView({
         <section className="lg:col-span-7 rounded-2xl bg-white border border-slate-200 p-5 sm:p-6">
           <h2 className="text-lg font-bold text-slate-900">Nova campanha</h2>
           <p className="text-sm text-slate-500 mt-1">
-            Escolha entre cartelas impressas com QR Code ou leitura de cartelas feitas à mão pela câmera.
+            Escolha entre cartelas impressas com QR Code ou digitar cartelas feitas à mão.
           </p>
 
           <form onSubmit={handleSubmit} className="mt-4 space-y-4">
@@ -101,7 +102,7 @@ export function CampanhasView({
                     : 'border-slate-200 bg-white hover:bg-slate-50'
                 }`}
               >
-                <Camera
+                <HandPenIcon
                   className={`h-5 w-5 shrink-0 mt-0.5 ${
                     tipo === 'manual' ? 'text-blue-700' : 'text-slate-500'
                   }`}
@@ -109,7 +110,7 @@ export function CampanhasView({
                 <div>
                   <div className="text-sm font-bold text-slate-900">Bingo à mão</div>
                   <div className="text-xs text-slate-500 mt-0.5">
-                    Lê cartelas manuscritas (nome e números) pela câmera.
+                    Digite o nome e toque nos números das cartelas feitas à mão.
                   </div>
                 </div>
               </button>

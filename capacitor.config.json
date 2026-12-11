@@ -3,6 +3,8 @@
   "appName": "Bingo QR",
   "webDir": "dist",
   "android": {
-    "allowMixedContent": true
+    "allowMixedContent": true,
+    "adjustMarginsForEdgeToEdge": "force",
+    "backgroundColor": "#f8fafc"
   }
 }

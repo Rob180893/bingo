@@ -1,4 +1,5 @@
-import { Archive, Camera, QrCode, Settings, Sparkles, Trophy } from 'lucide-react';
+import { Archive, QrCode, Settings, Sparkles, Trophy } from 'lucide-react';
+import { HandPenIcon } from './HandPenIcon';
 import type { AbaCampanha, BingoSorteio, Campanha } from '../types/bingo';
 
 interface HubViewProps {
@@ -48,9 +49,9 @@ export function HubView({
               onClick={() => onIrPara('registrar')}
               className="min-h-[46px] inline-flex items-center justify-center gap-2 rounded-xl bg-blue-700 hover:bg-blue-800 px-5 py-2.5 text-sm font-semibold text-white transition-colors whitespace-nowrap"
             >
-              {isManual ? <Camera className="h-4 w-4" /> : <QrCode className="h-4 w-4" />}
+              {isManual ? <HandPenIcon className="h-4 w-4" /> : <QrCode className="h-4 w-4" />}
               <span>
-                {isManual ? 'Ler cartelas à mão pela câmera' : 'Abrir bipagem pela câmera'}
+                {isManual ? 'Digitar cartelas à mão' : 'Abrir bipagem pela câmera'}
               </span>
             </button>
           )}
@@ -134,11 +135,11 @@ export function HubView({
             className="min-h-[68px] text-left rounded-2xl bg-white border border-slate-200 hover:border-slate-300 p-4 flex items-center gap-3.5 transition-colors"
           >
             <div className="h-10 w-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
-              <Camera className="h-5 w-5" />
+              <HandPenIcon className="h-5 w-5" />
             </div>
             <div>
-              <div className="text-sm font-bold text-slate-900">Ler cartelas à mão</div>
-              <div className="text-xs text-slate-500">Fotografar e revisar números</div>
+              <div className="text-sm font-bold text-slate-900">Digitar cartelas à mão</div>
+              <div className="text-xs text-slate-500">Marcar nome e números escolhidos</div>
             </div>
           </button>
         ) : (

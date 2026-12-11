@@ -93,7 +93,7 @@ export function SorteioView({
           <div className="mt-3 space-y-3">
             <p className="text-sm text-slate-600">
               {camp.tipo === 'manual'
-                ? 'Nenhuma cartela à mão registrada ainda. Fotografe e salve as cartelas antes de iniciar o sorteio.'
+                ? 'Nenhuma cartela à mão registrada ainda. Digite e salve as cartelas antes de iniciar o sorteio.'
                 : 'Nenhuma cartela cadastrada ainda. Abra um maço e bipe as cartelas na aba Registrar antes de iniciar o sorteio.'}
             </p>
             <button
@@ -101,7 +101,7 @@ export function SorteioView({
               onClick={onIrParaRegistrar}
               className="min-h-[44px] px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-sm font-semibold text-white"
             >
-              {camp.tipo === 'manual' ? 'Ir para Ler Cartelas' : 'Ir para Bipagem'}
+              {camp.tipo === 'manual' ? 'Digitar cartelas à mão' : 'Ir para Bipagem'}
             </button>
           </div>
         ) : (
