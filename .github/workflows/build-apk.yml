@@ -50,12 +50,15 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Configurar permissões de câmera no AndroidManifest
+      - name: Configurar permissões, espelho Maven e Gradle
         run: |
           node -e '
             const fs = require("fs");
-            const file = "android/app/src/main/AndroidManifest.xml";
-            let xml = fs.readFileSync(file, "utf8");
+            const path = require("path");
+
+            // 1. Permissões no AndroidManifest.xml
+            const manifestFile = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(manifestFile, "utf8");
             const perms = [
               "<uses-permission android:name=\"android.permission.INTERNET\" />",
               "<uses-permission android:name=\"android.permission.CAMERA\" />",
@@ -70,26 +73,85 @@ jobs:
             if (!xml.includes("android:usesCleartextTraffic")) {
               xml = xml.replace(/<application\b/, "<application android:usesCleartextTraffic=\"true\"");
             }
-            fs.writeFileSync(file, xml, "utf8");
+            fs.writeFileSync(manifestFile, xml, "utf8");
+
+            // 2. Redirecionar mavenCentral() para espelho estável do Google Cloud Storage
+            function walk(dir) {
+              if (!fs.existsSync(dir)) return;
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) {
+                  walk(full);
+                } else if (entry.name.endsWith(".gradle")) {
+                  const orig = fs.readFileSync(full, "utf8");
+                  const updated = orig.replace(
+                    /mavenCentral\(\)/g,
+                    "maven { url \"https://maven-central.storage-download.googleapis.com/maven2/\" }"
+                  );
+                  if (updated !== orig) {
+                    fs.writeFileSync(full, updated, "utf8");
+                  }
+                }
+              }
+            }
+            walk("android");
+            walk("node_modules/@capacitor");
+
+            // 3. Ajustar memória e rede IPv4 no gradle.properties
+            const propsFile = "android/gradle.properties";
+            let props = fs.readFileSync(propsFile, "utf8");
+            props = props.replace(
+              /org\.gradle\.jvmargs=.*/,
+              "org.gradle.jvmargs=-Xmx2048m -Djava.net.preferIPv4Stack=true"
+            );
+            props += "\norg.gradle.daemon=false\nsystemProp.java.net.preferIPv4Stack=true\nsystemProp.http.keepAlive=false\nsystemProp.org.gradle.internal.http.connectionTimeout=120000\nsystemProp.org.gradle.internal.http.socketTimeout=120000\n";
+            fs.writeFileSync(propsFile, props, "utf8");
+
+            // 4. Criar init script global no Gradle para redirecionar qualquer Maven Central restante
+            const homeDir = process.env.HOME || "/home/runner";
+            const initDir = path.join(homeDir, ".gradle", "init.d");
+            fs.mkdirSync(initDir, { recursive: true });
+            const initScript = [
+              "import org.gradle.api.artifacts.repositories.MavenArtifactRepository",
+              "",
+              "def redirectMaven = { repo ->",
+              "    if (repo instanceof MavenArtifactRepository) {",
+              "        def u = repo.url.toString()",
+              "        if (u.contains(\"repo.maven.apache.org\") || u.contains(\"repo1.maven.org\")) {",
+              "            repo.setUrl(URI.create(\"https://maven-central.storage-download.googleapis.com/maven2/\"))",
+              "        }",
+              "    }",
+              "}",
+              "",
+              "gradle.beforeProject { proj ->",
+              "    proj.buildscript.repositories.all(redirectMaven)",
+              "    proj.repositories.all(redirectMaven)",
+              "}"
+            ].join("\n") + "\n";
+            fs.writeFileSync(path.join(initDir, "maven-mirror.gradle"), initScript, "utf8");
           '
 
-      - name: Aceitar licenças do Android SDK pré-instalado
+      - name: Aceitar licenças e garantir Android SDK 35
         run: |
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           echo "sdk.dir=$SDK_DIR" > android/local.properties
           SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
           if [ -x "$SDKMANAGER" ]; then
             yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            if [ ! -d "$SDK_DIR/platforms/android-35" ] || [ ! -d "$SDK_DIR/build-tools/35.0.0" ]; then
+              yes | "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" || true
+            fi
           fi
 
       - name: Compilar APK Debug
         env:
           ANDROID_HOME: /usr/local/lib/android/sdk
           ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+          GRADLE_OPTS: -Djava.net.preferIPv4Stack=true
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Preparar arquivo Bingo-QR.apk
         run: |
