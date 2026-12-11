@@ -15,6 +15,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import type { Campanha, CartelaManual } from '../types/bingo';
 
 interface ManualCardScannerViewProps {
@@ -188,11 +189,26 @@ export function ManualCardScannerView({
     }
   };
 
+  const resolverUrlApi = (caminho: string): string => {
+    const base = (import.meta.env.VITE_API_BASE_URL ?? '').trim().replace(/\/+$/, '');
+    if (Capacitor.isNativePlatform()) {
+      return base ? `${base}${caminho}` : caminho;
+    }
+    return caminho;
+  };
+
   const enviarParaLeituraIA = async (imageDataUrl: string, thumbDataUrl: string) => {
     setLendoIA(true);
     setErroLeitura(null);
     try {
-      const resp = await fetch('/api/ler-cartela-mao', {
+      const url = resolverUrlApi('/api/ler-cartela-mao');
+      if (Capacitor.isNativePlatform() && url.startsWith('/')) {
+        throw new Error(
+          'Para ler cartelas escritas à mão no APK, configure a URL do servidor publicado antes de gerar o APK.'
+        );
+      }
+
+      const resp = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -201,6 +217,16 @@ export function ManualCardScannerView({
           totalBolas,
         }),
       });
+
+      const contentType = resp.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        throw new Error(
+          Capacitor.isNativePlatform()
+            ? 'O servidor de leitura por IA não respondeu em JSON. Verifique se o app está publicado no AI Studio (botão Publish) e acessível sem login.'
+            : 'Resposta inválida do servidor de leitura.'
+        );
+      }
+
       const data = (await resp.json()) as {
         error?: string;
         nomePessoa?: string;
@@ -220,9 +246,14 @@ export function ManualCardScannerView({
       });
       setNovoNumeroInput('');
     } catch (err) {
-      setErroLeitura(
-        err instanceof Error ? err.message : 'Erro ao interpretar a cartela pela câmera.'
-      );
+      const msg = err instanceof Error ? err.message : 'Erro ao interpretar a cartela pela câmera.';
+      if (msg === 'Failed to fetch' || msg.includes('NetworkError')) {
+        setErroLeitura(
+          'Sem conexão com o servidor de leitura por IA. Verifique sua internet ou se o app foi publicado.'
+        );
+      } else {
+        setErroLeitura(msg);
+      }
     } finally {
       setLendoIA(false);
     }

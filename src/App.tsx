@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import {
   ArrowLeft,
   Camera,
@@ -86,7 +89,36 @@ interface ConfirmState {
   onConfirm: () => Promise<void> | void;
 }
 
-function baixarArquivoBlob(blob: Blob, filename: string) {
+function blobParaBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = String(reader.result ?? '');
+      const idx = result.indexOf(',');
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Falha ao converter arquivo para salvamento'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function baixarArquivoBlob(blob: Blob, filename: string): Promise<void> {
+  if (Capacitor.isNativePlatform()) {
+    const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const base64Data = await blobParaBase64(blob);
+    const saved = await Filesystem.writeFile({
+      path: safeName,
+      data: base64Data,
+      directory: Directory.Cache,
+    });
+    await Share.share({
+      title: safeName,
+      url: saved.uri,
+      dialogTitle: 'Salvar ou compartilhar arquivo',
+    });
+    return;
+  }
+
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -442,7 +474,7 @@ export default function App() {
           setPdfProgresso({ ativo: true, rotulo, feito, total });
         }
       );
-      baixarArquivoBlob(blob, filename);
+      await baixarArquivoBlob(blob, filename);
       mostrarAviso(`PDF '${filename}' gerado com QR Code nos canhotos.`);
     } catch (e) {
       mostrarAviso(e instanceof Error ? e.message : 'Erro ao gerar PDF', 'erro');
@@ -582,10 +614,14 @@ export default function App() {
 
   const handleExportarTxt = async () => {
     if (!campAberta) return;
-    const { filename, content } = await exportarBipagemTxt(campAberta.id);
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    baixarArquivoBlob(blob, filename);
-    mostrarAviso(`Lista exportada em ${filename}.`);
+    try {
+      const { filename, content } = await exportarBipagemTxt(campAberta.id);
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      await baixarArquivoBlob(blob, filename);
+      mostrarAviso(`Lista exportada em ${filename}.`);
+    } catch (e) {
+      mostrarAviso(e instanceof Error ? e.message : 'Erro ao exportar lista', 'erro');
+    }
   };
 
   const handleImportarTxt = async (file: File) => {
@@ -685,9 +721,13 @@ export default function App() {
 
   const handleExportarBackup = async () => {
     if (!campAberta) return;
-    const { filename, blob } = await exportarBackupZip(campAberta.id);
-    baixarArquivoBlob(blob, filename);
-    mostrarAviso(`Backup '${filename}' gerado.`);
+    try {
+      const { filename, blob } = await exportarBackupZip(campAberta.id);
+      await baixarArquivoBlob(blob, filename);
+      mostrarAviso(`Backup '${filename}' gerado.`);
+    } catch (e) {
+      mostrarAviso(e instanceof Error ? e.message : 'Erro ao gerar backup', 'erro');
+    }
   };
 
   if (carregando) {

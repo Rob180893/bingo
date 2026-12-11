@@ -1,0 +1,8 @@
+{
+  "appId": "com.bingoqr.app",
+  "appName": "Bingo QR",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": true
+  }
+}

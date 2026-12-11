@@ -1,0 +1,104 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'URL base publicada do servidor (para leitura IA no Bingo à mão)'
+        required: false
+        default: 'https://ais-pre-vzpx44q566nfhvqx6vwtdg-911823166382.us-east1.run.app'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Gerar APK (Bingo QR)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar código do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar dependências
+        run: npm install
+
+      - name: Gerar build web (dist)
+        env:
+          VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || 'https://ais-pre-vzpx44q566nfhvqx6vwtdg-911823166382.us-east1.run.app' }}
+        run: npm run build
+
+      - name: Preparar Capacitor Android
+        run: |
+          npm install --no-save @capacitor/cli@^7.0.0 @capacitor/android@^7.0.0
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Configurar permissões de câmera no AndroidManifest
+        run: |
+          node -e '
+            const fs = require("fs");
+            const file = "android/app/src/main/AndroidManifest.xml";
+            let xml = fs.readFileSync(file, "utf8");
+            const perms = [
+              "<uses-permission android:name=\"android.permission.INTERNET\" />",
+              "<uses-permission android:name=\"android.permission.CAMERA\" />",
+              "<uses-permission android:name=\"android.permission.FLASHLIGHT\" />",
+              "<uses-feature android:name=\"android.hardware.camera\" android:required=\"false\" />",
+              "<uses-feature android:name=\"android.hardware.camera.autofocus\" android:required=\"false\" />"
+            ];
+            const missing = perms.filter((p) => !xml.includes(p));
+            if (missing.length > 0) {
+              xml = xml.replace("<application", missing.join("\n    ") + "\n\n    <application");
+            }
+            if (!xml.includes("android:usesCleartextTraffic")) {
+              xml = xml.replace("<application", "<application android:usesCleartextTraffic=\"true\"");
+            }
+            fs.writeFileSync(file, xml, "utf8");
+          '
+
+      - name: Compilar APK Debug
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Preparar arquivo Bingo-QR.apk
+        run: |
+          mkdir -p dist-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist-apk/Bingo-QR.apk
+
+      - name: Enviar Artifact do APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Bingo-QR-APK
+          path: dist-apk/Bingo-QR.apk
+
+      - name: Publicar Release com APK direto para download
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v1.0.${{ github.run_number }}"
+          gh release create "$TAG" dist-apk/Bingo-QR.apk \
+            --title "Bingo QR $TAG" \
+            --notes "APK Android do Bingo QR gerado automaticamente. Baixe o arquivo Bingo-QR.apk abaixo e instale no celular." \
+            || gh release upload "$TAG" dist-apk/Bingo-QR.apk --clobber
