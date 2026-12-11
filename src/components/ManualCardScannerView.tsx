@@ -67,6 +67,111 @@ function carregarImagemElemento(dataUrl: string): Promise<HTMLImageElement> {
   });
 }
 
+const CHAVE_GEMINI_KEY = 'bingo_gemini_key';
+const MODELO_GEMINI_KEY = 'bingo_gemini_model';
+const MODELO_GEMINI_PADRAO = 'gemini-4-hydrogen';
+
+function obterChaveGemini(): string {
+  try {
+    return (localStorage.getItem(CHAVE_GEMINI_KEY) ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function obterModeloGemini(): string {
+  try {
+    return (localStorage.getItem(MODELO_GEMINI_KEY) ?? '').trim() || MODELO_GEMINI_PADRAO;
+  } catch {
+    return MODELO_GEMINI_PADRAO;
+  }
+}
+
+async function lerCartelaComGemini(
+  imageDataUrl: string,
+  totalBolas: number,
+  chave: string
+): Promise<{ nomePessoa: string; numeros: number[]; duvidosos: string[]; observacao: string }> {
+  const modelo = obterModeloGemini();
+  const base64 = imageDataUrl.includes(',') ? imageDataUrl.split(',')[1] : imageDataUrl;
+  const prompt = [
+    'Analise a foto desta cartela de bingo feita à mão.',
+    '1) Identifique o nome da pessoa escrito em qualquer lugar da folha. Se não houver nome visível, retorne "".',
+    `2) Identifique TODOS os números manuscritos (entre 1 e ${totalBolas}), em qualquer posição ou ordem. Ignore letras de cabeçalho (B, I, N, G, O), datas, valores em R$ e marcas de espaço livre.`,
+    '3) Se algum número estiver borrado ou ambíguo (ex.: 6 vs 9, 1 vs 7), inclua uma nota curta em português em "duvidosos".',
+  ].join('\n');
+
+  const resp = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': chave },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [
+            {
+              text: 'Você é um leitor óptico especializado em cartelas de bingo manuscritas em português. Extraia com máxima precisão o nome do participante e todos os números da cartela, sem inventar números que não estejam claramente visíveis.',
+            },
+          ],
+        },
+        contents: [
+          { parts: [{ inlineData: { mimeType: 'image/jpeg', data: base64 } }, { text: prompt }] },
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'OBJECT',
+            properties: {
+              nomePessoa: { type: 'STRING' },
+              numeros: { type: 'ARRAY', items: { type: 'INTEGER' } },
+              duvidosos: { type: 'ARRAY', items: { type: 'STRING' } },
+              observacao: { type: 'STRING' },
+            },
+            required: ['nomePessoa', 'numeros', 'duvidosos', 'observacao'],
+          },
+        },
+      }),
+    }
+  );
+
+  const json = await resp.json().catch(() => null);
+  if (!resp.ok) {
+    if (resp.status === 429) {
+      throw new Error('Limite gratuito de leituras atingido. Aguarde um minuto e tente de novo.');
+    }
+    if (resp.status === 400 || resp.status === 403) {
+      throw new Error('Chave do Gemini inválida ou sem permissão. Confira a chave nas configurações de leitura por IA.');
+    }
+    if (resp.status === 404) {
+      throw new Error(`Modelo "${modelo}" não encontrado. Altere o nome do modelo nas configurações de leitura por IA.`);
+    }
+    throw new Error(json?.error?.message || 'Erro ao ler a cartela.');
+  }
+
+  let parsed: { nomePessoa?: unknown; numeros?: unknown; duvidosos?: unknown; observacao?: unknown };
+  try {
+    parsed = JSON.parse(json.candidates[0].content.parts[0].text);
+  } catch {
+    throw new Error('Não foi possível interpretar a leitura. Tente fotografar de novo com boa iluminação.');
+  }
+
+  const set = new Set<number>();
+  if (Array.isArray(parsed.numeros)) {
+    for (const item of parsed.numeros) {
+      const n = Number(item);
+      if (Number.isInteger(n) && n >= 1 && n <= totalBolas) set.add(n);
+    }
+  }
+  return {
+    nomePessoa: typeof parsed.nomePessoa === 'string' ? parsed.nomePessoa.trim() : '',
+    numeros: Array.from(set).sort((a, b) => a - b),
+    duvidosos: Array.isArray(parsed.duvidosos)
+      ? parsed.duvidosos.filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
+      : [],
+    observacao: typeof parsed.observacao === 'string' ? parsed.observacao.trim() : '',
+  };
+}
+
 export function ManualCardScannerView({
   camp,
   cadastroAberto,
@@ -93,6 +198,21 @@ export function ManualCardScannerView({
   const [erroLeitura, setErroLeitura] = useState<string | null>(null);
   const [revisao, setRevisao] = useState<ResultadoLeituraIA | null>(null);
   const [novoNumeroInput, setNovoNumeroInput] = useState('');
+  const [chaveInput, setChaveInput] = useState<string>(() => obterChaveGemini());
+  const [modeloInput, setModeloInput] = useState<string>(() => obterModeloGemini());
+  const [configSalva, setConfigSalva] = useState(false);
+
+  const salvarConfigIA = () => {
+    try {
+      localStorage.setItem(CHAVE_GEMINI_KEY, chaveInput.trim());
+      localStorage.setItem(MODELO_GEMINI_KEY, modeloInput.trim() || MODELO_GEMINI_PADRAO);
+      setConfigSalva(true);
+      setErroLeitura(null);
+      window.setTimeout(() => setConfigSalva(false), 2500);
+    } catch {
+      setErroLeitura('Não foi possível salvar a chave neste aparelho.');
+    }
+  };
   const [salvando, setSalvando] = useState(false);
 
   // Busca, edição e visualização de foto
@@ -201,10 +321,18 @@ export function ManualCardScannerView({
     setLendoIA(true);
     setErroLeitura(null);
     try {
+      const chave = obterChaveGemini();
+      if (chave) {
+        const data = await lerCartelaComGemini(imageDataUrl, totalBolas, chave);
+        setRevisao({ ...data, fotoPreviewDataUrl: thumbDataUrl });
+        setNovoNumeroInput('');
+        return;
+      }
+
       const url = resolverUrlApi('/api/ler-cartela-mao');
       if (Capacitor.isNativePlatform() && url.startsWith('/')) {
         throw new Error(
-          'Para ler cartelas escritas à mão no APK, configure a URL do servidor publicado antes de gerar o APK.'
+          'Para ler cartelas à mão, cole sua chave gratuita do Gemini em "Configurar leitura por IA" (abaixo do botão de captura).'
         );
       }
 
@@ -249,7 +377,7 @@ export function ManualCardScannerView({
       const msg = err instanceof Error ? err.message : 'Erro ao interpretar a cartela pela câmera.';
       if (msg === 'Failed to fetch' || msg.includes('NetworkError')) {
         setErroLeitura(
-          'Sem conexão com o servidor de leitura por IA. Verifique sua internet ou se o app foi publicado.'
+          'Sem conexão com a leitura por IA. Verifique sua internet e a chave do Gemini.'
         );
       } else {
         setErroLeitura(msg);
@@ -659,6 +787,39 @@ export function ManualCardScannerView({
                 <Edit3 className="h-4 w-4" />
                 <span>Digitar cartela sem foto</span>
               </button>
+
+              <details className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
+                <summary className="cursor-pointer font-semibold">
+                  Configurar leitura por IA {obterChaveGemini() ? '(chave salva)' : '(chave necessária)'}
+                </summary>
+                <div className="mt-3 space-y-2.5">
+                  <p className="leading-relaxed text-slate-500">
+                    Crie uma chave gratuita em aistudio.google.com (Get API key) e cole abaixo. Fica salva só neste aparelho.
+                  </p>
+                  <input
+                    type="password"
+                    value={chaveInput}
+                    onChange={(e) => setChaveInput(e.target.value)}
+                    placeholder="Chave do Gemini (AIza...)"
+                    autoComplete="off"
+                    className="w-full min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={modeloInput}
+                    onChange={(e) => setModeloInput(e.target.value)}
+                    placeholder="Modelo"
+                    className="w-full min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-blue-600 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={salvarConfigIA}
+                    className="min-h-[40px] w-full rounded-lg bg-slate-900 hover:bg-slate-800 px-3 py-2 text-xs font-semibold text-white"
+                  >
+                    {configSalva ? 'Salvo!' : 'Salvar'}
+                  </button>
+                </div>
+              </details>
             </section>
           </div>
         </div>
